@@ -44,6 +44,7 @@ button:disabled{opacity:.4;cursor:default}
 .num{font-family:"Barlow Condensed","DIN Condensed","Arial Narrow",sans-serif;font-weight:600;font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)}
 
+:root[data-cover] .top{padding-right:var(--pill-w)}
 .top{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:88px 1fr 88px;align-items:center;padding:calc(env(safe-area-inset-top) + 6px) 8px 6px;background:var(--bg)}
 .top-t{margin:0;text-align:center;font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-r{display:flex;justify-content:flex-end}
@@ -387,7 +388,7 @@ const BOXES = { cat: '猫用药', human: '人用药' };
 const REMIND_OPTIONS = [30, 60, 120];
 const LOG_TEXT = { add: '添加', in: '入库', use: '用完', open: '开封' };
 const FB_VER = '10.12.2';
-const APP_VER = '2026.11.11-91';
+const APP_VER = '2026.11.20-92';
 const MAX_PHOTOS = 6;
 const PHOTO_PX = 640;
 const PHOTO_Q = 0.62;
@@ -3412,12 +3413,47 @@ function renderView() {
     else html = notFound();
   }
   $app.innerHTML = html;
+  coverFit();
   $app.querySelectorAll('textarea').forEach(grow);
 }
 function grow(t) {
   t.style.height = 'auto';
   t.style.height = t.scrollHeight + 'px';
 }
+/* iPhone Duo 外屏：右上角 iPhone 自己的状态胶囊（时间、Wi‑Fi）会盖住内容。
+   认外屏：竖着、iPhone、宽 420–600、偏方（宽/高 ≥ 0.64，外屏约 466×678）；或者系统报告右边有安全区。
+   顶部标题栏，和页面最上面碰到胶囊的那几块，右边缩到胶囊左边为止；下面的照常铺满。 */
+const PILL_BOTTOM = 175;   /* 胶囊底边离屏幕顶的距离（按外屏截图量的，约 167） */
+function safeRight() {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;visibility:hidden;padding-right:env(safe-area-inset-right,0px)';
+  document.body.appendChild(d);
+  const r = parseFloat(getComputedStyle(d).paddingRight) || 0;
+  d.remove();
+  return r;
+}
+function coverFit() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const sr = safeRight();
+  const isCover = h > w && w < 600 && (sr >= 20 || (/iPhone/.test(navigator.userAgent) && w >= 420 && w / h >= 0.64));
+  document.documentElement.toggleAttribute('data-cover', isCover);
+  document.querySelectorAll('[data-pill]').forEach(el => { el.style.marginRight = ''; el.removeAttribute('data-pill'); });
+  if (!isCover) return;
+  const pw = Math.max(sr, Math.round(w * 0.175));   /* 胶囊左边离屏幕右边约 81px（466 宽时） */
+  document.documentElement.style.setProperty('--pill-w', pw + 'px');
+  const main = $app.querySelector('main');
+  if (!main) return;
+  const y0 = window.scrollY;
+  for (const el of main.children) {
+    const r = el.getBoundingClientRect();
+    if (r.top + y0 >= PILL_BOTTOM) break;
+    if (r.height > 260 || r.bottom + y0 <= 0) continue;
+    const pr = parseFloat(getComputedStyle(main).paddingRight) || 0;
+    el.style.marginRight = Math.max(0, pw - pr) + 'px';
+    el.setAttribute('data-pill', '');
+  }
+}
+window.addEventListener('resize', () => requestAnimationFrame(coverFit));
 function render() {
   const ae = document.activeElement;
   const fid = ae && ae.id && $app.contains(ae) ? ae.id : null;
