@@ -390,7 +390,7 @@ const BOXES = { cat: '猫用药', human: '人用药' };
 const REMIND_OPTIONS = [30, 60, 120];
 const LOG_TEXT = { add: '添加', in: '入库', use: '用完', open: '开封' };
 const FB_VER = '10.12.2';
-const APP_VER = '2026.11.23-94';
+const APP_VER = '2026.11.23-95';
 const MAX_PHOTOS = 6;
 const PHOTO_PX = 640;
 const PHOTO_Q = 0.62;
@@ -1860,7 +1860,9 @@ const VISIT_COLOR = '#B3261E';
 const VAC_LIST = '疫苗';
 const PLACE_LIST = '就诊地点';
 const kindOf = l => l.kind || 'symptom';
-const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+const WEEK = ['日', '一', '二', '三', '四', '五', '六'];   /* 按 getDay() 的顺序，0 = 星期日 */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];                     /* 日历和选星期几都从星期一开始排 */
+const monIdx = d => (d.getDay() + 6) % 7;                     /* 星期一 = 0 … 星期日 = 6 */
 
 let mform = null;
 let lf = null;
@@ -2209,7 +2211,7 @@ function calRange(anchor, view) {
   }
   if (view === 'week') {
     const start = new Date(d);
-    start.setDate(d.getDate() - d.getDay());
+    start.setDate(d.getDate() - monIdx(d));
     const end = new Date(start);
     end.setDate(start.getDate() + 6);
     return { from: ymd(start), to: ymd(end), label: `${start.getMonth() + 1}月${start.getDate()}日 – ${end.getMonth() + 1}月${end.getDate()}日` };
@@ -2280,9 +2282,9 @@ function calHtml(id, anchor, view, filter) {
   if (view === 'month') {
     const d = parseYmd(anchor);
     const y = d.getFullYear(), m = d.getMonth() + 1;
-    const pad = new Date(y, m - 1, 1).getDay();
+    const pad = monIdx(new Date(y, m - 1, 1));
     const total = new Date(y, m, 0).getDate();
-    grid = `<div class="cal-grid">${WEEK.map(w => `<span class="cal-w">${w}</span>`).join('')}`;
+    grid = `<div class="cal-grid">${WEEK_ORDER.map(i => `<span class="cal-w">${WEEK[i]}</span>`).join('')}`;
     for (let i = 0; i < pad; i++) grid += '<span class="cal-cell"></span>';
     for (let n = 1; n <= total; n++) {
       const date = `${y}-${pad2(m)}-${pad2(n)}`;
@@ -2296,7 +2298,7 @@ function calHtml(id, anchor, view, filter) {
       const d = new Date(start);
       d.setDate(start.getDate() + i);
       const date = ymd(d);
-      grid += `<div class="wk-col"><span class="cal-w">${WEEK[i]}</span>${dayCell(date, d.getDate(), [...new Set(by[date] || [])], [...new Set(soft[date] || [])])}</div>`;
+      grid += `<div class="wk-col"><span class="cal-w">${WEEK[d.getDay()]}</span>${dayCell(date, d.getDate(), [...new Set(by[date] || [])], [...new Set(soft[date] || [])])}</div>`;
     }
     grid += '</div>';
   } else {
@@ -2684,7 +2686,7 @@ function viewLog(mode, arg) {
         <button data-act="rpt-n" data-v="1" aria-label="增加">${svg(P.plus, 20, 2.2)}</button>
         <span class="muted" style="min-width:34px">${rp.unit === 'month' ? '个月' : RPT_UNITS[rp.unit]}</span></div></div>
       ${rp.unit === 'week' ? `<div class="line"><span>星期几</span>
-        <div class="wd-pick">${WEEK.map((w, i) => `<button data-act="rpt-wd" data-v="${i}" class="${Number(rp.weekday) === i ? 'on' : ''}">${w}</button>`).join('')}</div></div>` : ''}
+        <div class="wd-pick">${WEEK_ORDER.map(i => `<button data-act="rpt-wd" data-v="${i}" class="${Number(rp.weekday) === i ? 'on' : ''}">${WEEK[i]}</button>`).join('')}</div></div>` : ''}
       ${rp.unit === 'month' ? `<label class="line"><span>每月几号</span>
         <select data-rpt="monthDay">${Array.from({ length: 31 }, (_, i) => i + 1).map(d =>
           `<option value="${d}"${Number(rp.monthDay) === d ? ' selected' : ''}>${d} 号</option>`).join('')}</select></label>` : ''}
