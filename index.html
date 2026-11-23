@@ -390,7 +390,7 @@ const BOXES = { cat: '猫用药', human: '人用药' };
 const REMIND_OPTIONS = [30, 60, 120];
 const LOG_TEXT = { add: '添加', in: '入库', use: '用完', open: '开封' };
 const FB_VER = '10.12.2';
-const APP_VER = '2026.11.20-93';
+const APP_VER = '2026.11.23-94';
 const MAX_PHOTOS = 6;
 const PHOTO_PX = 640;
 const PHOTO_Q = 0.62;
@@ -3746,13 +3746,20 @@ const actions = {
     state.epOpen[k] = !cur;
     render();
   },
-  'range-set': el => { state.range = { kind: el.dataset.v }; state.epFocus = ''; closeLayer(); render(); },
+  'range-set': el => {
+    state.range = { kind: el.dataset.v };
+    state.epFocus = '';
+    closeLayer();
+    render();
+  },
   'range-custom': () => openCustomRange(),
   'range-custom-ok': () => {
     if (!rangePick.from || !rangePick.to) { toast('两个日期都要选'); return; }
     const from = rangePick.from <= rangePick.to ? rangePick.from : rangePick.to;
     const to = rangePick.from <= rangePick.to ? rangePick.to : rangePick.from;
     state.range = { kind: 'custom', from, to };
+    state.cal = from;          /* 日历跳到选的第一天 */
+    state.calDay = '';
     rangePick = null;
     closeLayer();
     render();
