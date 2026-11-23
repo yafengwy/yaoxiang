@@ -3749,6 +3749,9 @@ const actions = {
   'range-set': el => {
     state.range = { kind: el.dataset.v };
     state.epFocus = '';
+    /* 这几种都是从今天往回算的，日历回到今天这个月（之前自己选过日期的话不会停在那里） */
+    state.cal = '';
+    state.calDay = '';
     closeLayer();
     render();
   },
