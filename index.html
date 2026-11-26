@@ -390,7 +390,7 @@ const BOXES = { cat: '猫用药', human: '人用药' };
 const REMIND_OPTIONS = [30, 60, 120];
 const LOG_TEXT = { add: '添加', in: '入库', use: '用完', open: '开封' };
 const FB_VER = '10.12.2';
-const APP_VER = '2026.11.23-95';
+const APP_VER = '2026.11.26-96';
 const MAX_PHOTOS = 6;
 const PHOTO_PX = 640;
 const PHOTO_Q = 0.62;
@@ -3971,9 +3971,14 @@ document.addEventListener('click', e => {
   const fn = actions[el.dataset.act];
   if (fn) { e.preventDefault(); fn(el, e); }
 });
+document.addEventListener('compositionend', e => {
+  const t = e.target;
+  if (t.id === 'q' && state.search !== t.value) { state.search = t.value; render(); }
+});
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'q') { state.search = t.value; render(); return; }
+  /* 中文输入法打拼音时（还没选字）不刷新页面，不然拼音会被打断变成字母 */
+  if (t.id === 'q') { if (e.isComposing) return; state.search = t.value; render(); return; }
   if (t.dataset.rp && rangePick) { rangePick[t.dataset.rp] = t.value; return; }
   if (t.id === 'ask-in' && ask) { ask.value = t.value; return; }
   if (t.dataset.mf && mform) {
