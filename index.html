@@ -390,7 +390,7 @@ const BOXES = { cat: '猫用药', human: '人用药' };
 const REMIND_OPTIONS = [30, 60, 120];
 const LOG_TEXT = { add: '添加', in: '入库', use: '用完', open: '开封' };
 const FB_VER = '10.12.2';
-const APP_VER = '2026.12.06-98';
+const APP_VER = '2026.12.06-99';
 const MAX_PHOTOS = 6;
 const PHOTO_PX = 640;
 const PHOTO_Q = 0.62;
@@ -3199,29 +3199,64 @@ function exportInfo(memberId) {
   const label = state.epFocus ? '' : rb.label;
   return { title: `${me.name || ''} · ${what}`, label, file: `${me.name || ''} ${what} ${label}`.trim().replace(/\s+/g, ' ') };
 }
-const csvCell = v => {
-  const t = v == null ? '' : String(v);
-  return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
-};
-function makeCsv(rows, info) {
+/* 表格 PDF：每条一行，最后一列放照片（高清版，放大看得清） */
+async function makeTablePdf(rows, info) {
   const gap = gapMap(rows);
   const cols = [];
   rows.forEach(l => summaryParts(l).forEach(p => { if (!cols.includes(p.label)) cols.push(p.label); }));
-  /* 只导出一种症状时「记录」那列每行都一样，就不要了；全部记录一起导出时才留着，用来分清是呕吐还是驱虫 */
-  const mixed = new Set(rows.map(logKey)).size > 1;
-  const head = ['日期', '星期', '隔上次（天）', ...(mixed ? ['记录'] : []), ...cols, '备注', '照片（张）'];
-  const lines = [head.map(csvCell).join(',')];
-  rows.forEach(l => {
+  const hasPhoto = rows.some(l => (l.photos || []).length);
+  const { W, M } = RP, CW = W - M * 2;
+  const fixed = [{ k: 'date', t: '日期', w: 80 }, { k: 'wd', t: '星期', w: 44 }, { k: 'gap', t: '隔上次', w: 52 }];
+  const photoW = hasPhoto ? 132 : 0;
+  const flexW = CW - fixed.reduce((n, c) => n + c.w, 0) - photoW;
+  const weights = cols.map(() => 1).concat([1.6]);
+  const unit = flexW / weights.reduce((a, b) => a + b, 0);
+  const columns = fixed.concat(cols.map(c => ({ k: 'sec', t: c, w: unit })), [{ k: 'note', t: '备注', w: unit * 1.6 }]);
+  if (hasPhoto) columns.push({ k: 'photo', t: '照片', w: photoW });
+  const items = [];
+  let y = M;
+  const put = (img, x, yy, w, h) => items.push({ img, x, y: yy, w, h });
+  const putText = (t, x, yy) => { put({ bytes: t.bytes, w: t.w, h: t.h, n: 3 }, x, yy, t.wPt, t.hPt); return t.hPt; };
+  y += putText(textImg([
+    [{ t: info.title, size: 22, bold: true }],
+    Object.assign([{ t: `${info.label ? info.label + ' · ' : ''}${rows.length} 条记录`, size: 11, color: '#5A635E' }], { gap: 4 })
+  ], CW), M, y) + 12;
+  /* 表头 */
+  let x = M, hh = 0;
+  const heads = columns.map(c => { const t = textImg([[{ t: c.t, size: 10, bold: true }]], c.w, { pad: 5, bg: '#EEF1EC' }); hh = Math.max(hh, t.hPt); return t; });
+  heads.forEach((t, i) => { putText(textImg([[{ t: columns[i].t, size: 10, bold: true }]], columns[i].w, { pad: 5, bg: '#EEF1EC', minH: hh }), x, y); x += columns[i].w; });
+  y += hh;
+  items.push({ line: [M, y, W - M, y] });
+  for (const l of rows) {
     const parts = {};
     summaryParts(l).forEach(p => { parts[p.label] = p.value; });
-    lines.push([
-      l.date, '星期' + WEEK[parseYmd(l.date).getDay()], gap[l.id] != null ? gap[l.id] : '',
-      ...(mixed ? [logTitle(l)] : []),
-      ...cols.map(c => parts[c] || ''), l.note || '', (l.photos || []).length || ''
-    ].map(csvCell).join(','));
-  });
-  /* 开头加 BOM，Excel 打开中文才不会乱码 */
-  return { blob: new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), name: info.file + '.csv' };
+    const d = parseYmd(l.date);
+    const val = c => c.k === 'date' ? dot(l.date) : c.k === 'wd' ? '周' + WEEK[d.getDay()]
+      : c.k === 'gap' ? (gap[l.id] != null ? gap[l.id] + ' 天' : '') : c.k === 'sec' ? (parts[c.t] || '') : c.k === 'note' ? (l.note || '') : '';
+    let rowH = 0;
+    x = M;
+    for (const c of columns) {
+      if (c.k === 'photo') {
+        const ph = l.photos || [];
+        const sz = 60, g = 6;
+        for (let i = 0; i < ph.length; i++) {
+          const bytes = await photoBytes(l, i);
+          const info2 = jpegInfo(bytes) || { w: PHOTO_PX, h: PHOTO_PX, n: 3 };
+          put({ bytes, w: info2.w, h: info2.h, n: info2.n }, x + 5 + (i % 2) * (sz + g), y + 5 + Math.floor(i / 2) * (sz + g), sz, sz);
+        }
+        if (ph.length) rowH = Math.max(rowH, 10 + Math.ceil(ph.length / 2) * (sz + g) - g);
+      } else {
+        const v = val(c);
+        if (v) rowH = Math.max(rowH, putText(textImg([[{ t: v, size: 10, bold: c.k === 'date', color: c.k === 'note' || c.k === 'sec' ? '#1D2320' : '#3A423E' }]], c.w, { pad: 5 }), x, y));
+      }
+      x += c.w;
+    }
+    y += Math.max(rowH, 24);
+    items.push({ line: [M, y, W - M, y] });
+  }
+  y += 10;
+  y += putText(textImg([[{ t: `健康簿 · ${dot(todayStr())} 生成`, size: 9, color: '#9AA39E' }]], CW), M, y) + M;
+  return { blob: buildPdf(y, items), name: info.file + '.pdf' };
 }
 function openExportSheet(memberId) {
   const rows = exportRows(memberId);
@@ -3231,7 +3266,7 @@ function openExportSheet(memberId) {
     <div class="sheet menu-sheet" role="dialog" aria-label="导出">
       <h2 class="sheet-t">导出 ${esc(info.title.split(' · ')[1] || '')}</h2>
       <p>${esc(info.label ? info.label + ' · ' : '')}${rows.length} 条记录，从旧到新。要换时间段或症状，先在上面选好再导出</p>
-      <button data-act="exp-make" data-id="${memberId}" data-v="csv"><span>表格</span><span class="muted">每条一行：日期、星期、隔上次几天、你设的各项、备注；Excel / Numbers 能打开</span></button>
+      <button data-act="exp-make" data-id="${memberId}" data-v="table"><span>表格</span><span class="muted">PDF，每条一行：日期、星期、隔上次几天、你设的各项、备注、照片</span></button>
       <button data-act="exp-make" data-id="${memberId}" data-v="grid"><span>问诊图 · 两列网格</span><span class="muted">带照片的 PDF</span></button>
       <button data-act="exp-make" data-id="${memberId}" data-v="axis"><span>问诊图 · 左边日期</span><span class="muted">带照片的 PDF，照片更大</span></button>
       <button data-act="close">取消</button>
@@ -3241,14 +3276,13 @@ async function runExport(memberId, how) {
   const rows = exportRows(memberId);
   const info = exportInfo(memberId);
   const mixed = new Set(rows.map(logKey)).size > 1;
-  if (how === 'csv') { showDone(makeCsv(rows, info), '表格好了'); return; }
   showLayer(`<div class="scrim"></div><div class="sheet" role="dialog" aria-label="正在生成"><h2 class="sheet-t">正在生成…</h2><p>照片多的话要等几秒</p></div>`);
   try {
     reportMixed = mixed;
-    const r = await makeRangeReport(rows, how, info);
+    const r = how === 'table' ? await makeTablePdf(rows, info) : await makeRangeReport(rows, how, info);
     reportMixed = false;
     if (!r) { closeLayer(); toast('没有记录'); return; }
-    showDone(r, '问诊图好了');
+    showDone(r, how === 'table' ? '表格好了' : '问诊图好了');
   } catch (e) { reportMixed = false; closeLayer(); toast('生成失败：' + e.message); }
 }
 function showDone(r, title) {
