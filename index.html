@@ -390,7 +390,7 @@ const BOXES = { cat: '猫用药', human: '人用药' };
 const REMIND_OPTIONS = [30, 60, 120];
 const LOG_TEXT = { add: '添加', in: '入库', use: '用完', open: '开封' };
 const FB_VER = '10.12.2';
-const APP_VER = '2026.12.06-97';
+const APP_VER = '2026.12.06-98';
 const MAX_PHOTOS = 6;
 const PHOTO_PX = 640;
 const PHOTO_Q = 0.62;
@@ -3207,15 +3207,16 @@ function makeCsv(rows, info) {
   const gap = gapMap(rows);
   const cols = [];
   rows.forEach(l => summaryParts(l).forEach(p => { if (!cols.includes(p.label)) cols.push(p.label); }));
-  const head = ['日期', '星期', '隔上次（天）', '记录', '重点', '痊愈', ...cols, '备注', '照片'];
+  /* 只导出一种症状时「记录」那列每行都一样，就不要了；全部记录一起导出时才留着，用来分清是呕吐还是驱虫 */
+  const mixed = new Set(rows.map(logKey)).size > 1;
+  const head = ['日期', '星期', '隔上次（天）', ...(mixed ? ['记录'] : []), ...cols, '备注', '照片（张）'];
   const lines = [head.map(csvCell).join(',')];
   rows.forEach(l => {
     const parts = {};
     summaryParts(l).forEach(p => { parts[p.label] = p.value; });
-    const k = kindOf(l);
     lines.push([
       l.date, '星期' + WEEK[parseYmd(l.date).getDay()], gap[l.id] != null ? gap[l.id] : '',
-      logTitle(l), l.important ? '是' : '', k === 'symptom' && symOf(l.symptomId) && symOf(l.symptomId).healTrack !== false ? (l.healed ? '已痊愈' : '未痊愈') : '',
+      ...(mixed ? [logTitle(l)] : []),
       ...cols.map(c => parts[c] || ''), l.note || '', (l.photos || []).length || ''
     ].map(csvCell).join(','));
   });
@@ -3230,7 +3231,7 @@ function openExportSheet(memberId) {
     <div class="sheet menu-sheet" role="dialog" aria-label="导出">
       <h2 class="sheet-t">导出 ${esc(info.title.split(' · ')[1] || '')}</h2>
       <p>${esc(info.label ? info.label + ' · ' : '')}${rows.length} 条记录，从旧到新。要换时间段或症状，先在上面选好再导出</p>
-      <button data-act="exp-make" data-id="${memberId}" data-v="csv"><span>表格</span><span class="muted">每条一行：日期、隔上次几天、各项内容、备注；Excel / Numbers 能打开</span></button>
+      <button data-act="exp-make" data-id="${memberId}" data-v="csv"><span>表格</span><span class="muted">每条一行：日期、星期、隔上次几天、你设的各项、备注；Excel / Numbers 能打开</span></button>
       <button data-act="exp-make" data-id="${memberId}" data-v="grid"><span>问诊图 · 两列网格</span><span class="muted">带照片的 PDF</span></button>
       <button data-act="exp-make" data-id="${memberId}" data-v="axis"><span>问诊图 · 左边日期</span><span class="muted">带照片的 PDF，照片更大</span></button>
       <button data-act="close">取消</button>
